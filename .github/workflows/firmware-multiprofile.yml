@@ -1,6 +1,9 @@
 name: PonWrt Multi-profile (AN7581 + AN7583)
 
 on:
+  schedule:
+    # GitHub cron uses UTC: 07:00 UTC = 15:00 Asia/Shanghai.
+    - cron: '0 7 * * *'
   workflow_dispatch:
     inputs:
       target:
@@ -33,7 +36,24 @@ concurrency:
   queue: max
 
 jobs:
+  cleanup:
+    name: Remove yesterday's firmware (Beijing time)
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete yesterday's multi-profile releases, tags and firmware artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/cleanup_daily_firmware.py --apply
+
   firmware:
+    needs: cleanup
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.cleanup.result == 'success') }}
     name: firmware (${{ matrix.soc }}) / build
     runs-on: ubuntu-24.04
     timeout-minutes: 350
@@ -44,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        soc: ${{ fromJSON(inputs.target == 'both' && '["an7581","an7583"]' || format('["{0}"]', inputs.target)) }}
+        soc: ${{ fromJSON((github.event_name == 'schedule' || inputs.target == 'both') && '["an7581","an7583"]' || format('["{0}"]', inputs.target)) }}
 
     steps:
       - name: Check out CI configuration
@@ -86,7 +106,7 @@ jobs:
           # Public firmware only, including HM2004-DU without its private FTTR feed.
           PROFILE: multi-${{ matrix.soc }}
           ADD_FTTR: 'false'
-          USE_ONU: ${{ inputs.use_onu }}
+          USE_ONU: ${{ github.event_name == 'schedule' || inputs.use_onu }}
         run: |
           set -euo pipefail
           cp -a "$GITHUB_WORKSPACE/scripts/." ./scripts/
@@ -115,7 +135,7 @@ jobs:
         working-directory: openwrt
         env:
           SOC: ${{ matrix.soc }}
-          USE_ONU: ${{ inputs.use_onu }}
+          USE_ONU: ${{ github.event_name == 'schedule' || inputs.use_onu }}
         run: |
           set -euo pipefail
           python3 "$GITHUB_WORKSPACE/scripts/make-multiprofile-config.py" \
@@ -212,7 +232,7 @@ jobs:
           retention-days: 7
 
       - name: Publish platform release (optional)
-        if: ${{ inputs.publish_release }}
+        if: ${{ github.event_name == 'schedule' || inputs.publish_release }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: multi-${{ matrix.soc }}-${{ steps.release_info.outputs.stamp }}-${{ github.run_id }}-${{ github.run_attempt }}
