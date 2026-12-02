@@ -28,11 +28,11 @@
 | `soc` | `an7581` / `an7583` | |
 | `profile` | 见下方机型表，`all` = 全机型 | 写错会在 `Validate configuration` 直接报错退出，不会静默全编 |
 | `scope` | `firmware` / `toolchain-only` | 后者只建工具链缓存，不出固件、不发 Release |
-| `prebuilt_host` | `true`（默认）/ `false` | `true` 用 runner 的 Go/Rust/LLVM，快 1.5~2.5 小时；`false` 全部从源码编，产物可复现 |
+| `prebuilt_host` | `false`（本 Fork 默认）/ `true` | `true` 用 runner 的 Go/Rust/LLVM，快 1.5~2.5 小时；`false` 全部从源码编，产物可复现 |
 | `ignore_cache` | `false` / `true` | 跳过缓存恢复强制重编（仍会存新一代） |
 | `upload_release` | `true` / `false` | `false` 只留 Artifact |
 | `opt_arm64ce` / `opt_chacha` / `opt_eip93` | `0` / `1` | 加密加速，见文末 |
-| `wifi_wed` | `true`（默认）/ `false` | AN7581 WiFi WED 硬件加速补丁；AN7583 自动跳过、`toolchain-only` 不做体检，见文末专节 |
+| `wifi_wed` | `false`（本 Fork 默认）/ `true` | AN7581 WiFi WED 硬件加速补丁；AN7583 自动跳过、`toolchain-only` 不做体检，见文末专节 |
 
 ### 四个工作流
 
@@ -240,8 +240,8 @@ openssl speed -evp chacha20-poly1305
 
 > **编译源码必须对应**：本版 991 只对上面这条补丁链有效。跑 workflow 时 `source` 选 **`fork`**、`branch` 用 `master` —— `source=fork` 在 `build-ponwrt.yml` 第 7 行指向 `https://github.com/qwe-qaq/ponwrt`，其 master 与 `LazuliKao/ponwrt@feat/fttr-npu-ppe`（`c4b444f`）**逐字节一致**（13345 个 tree 条目 / 11089 个 blob 全同）。**别选默认的 `pbs05/ponwrt`**：上游没有 937/938/931 这套 FTTR 补丁，991 会失配。另注意 run 46372214388 那次失败用的是更新前的 master（日志里 `Applying` 到 936 直接接 980，没有 937/938）；现在 `source=fork` 拉到的是更新后的源码，正好匹配本版 991。
 
-- **输入**：`build-ponwrt.yml` 与 `warm-cache.yml` 的 `wifi_wed`，`true`（默认）/ `false`。
-- **传递**：两个工作流顶层 `env.ADD_MT76_WED`，回退值 `true`；`repository_dispatch` 触发时 inputs 为空，就按这个回退值走。想默认关闭，把 input 的 `default` 和两个 env 的回退一起改成 `false`。
+- **输入**：`build-ponwrt.yml` 与 `warm-cache.yml` 的 `wifi_wed`，`false`（本 Fork 默认）/ `true`。
+- **传递**：两个工作流顶层 `env.ADD_MT76_WED`，回退值 `false`；只有显式选择 `true` 才会启用，全家桶始终关闭实验补丁。
 - **执行**：`diy-part1.sh` 末尾 `WED-INJECT-BEGIN ~ END` 段读 `ADD_MT76_WED`。它在 `Update & install feeds` 之后、`Load custom configuration` / `Validate configuration` 之前运行——和 `diy-part2.sh` 同理，必须早于 `defconfig`，内核符号才不会被重新展开覆盖。三态判定：`git apply --reverse --check` 通过 = 上游已合并，跳过；`git apply --check` 通过 = 注入；都不通过 = `::error::` 退出并打印失配明细，绝不静默出一份没打补丁的固件。
 - **范围**：`soc=an7581` 才注入（AN7583 自动跳过）；`scope=toolchain-only` 不做编译后体检；`profile=all` 同样按 SoC 判定。
 
@@ -271,5 +271,5 @@ WED **不进缓存 key**（key 只含源站 / 分支 / SoC / host 模式 / 上�
 - 只有 `scope=firmware` 且编译成功才发 Release；`toolchain-only` 不发，空固件目录会跳过。
 - Release tag 固定为 `<机型>-<分支>`，每次覆盖，所以每个机型只有一份固件，不是「保留最近 N 份」。
 - NPU 只在三层路由模式生效，纯 AP 桥接时整机吞吐会掉到 2000 Mbps 左右。
-- `repository_dispatch` 触发时所有 choice 输入都是空，走的是各 env 的回退值（`wifi_wed` 回退 `true`）。
+- `repository_dispatch` 触发时所有 choice 输入都是空，走的是各 env 的回退值（`wifi_wed` 回退 `false`）。
 - `wifi_wed` 只对 `soc=an7581` 且带 MT7915/MT7916 WiFi 的机型有意义；补丁 pin 在内核 6.18 的 mt76 / airoha 源码布局。
