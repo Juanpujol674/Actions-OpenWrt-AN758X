@@ -1,4 +1,5 @@
 name: PonWrt Multi-profile (AN7581 + AN7583)
+run-name: ${{ github.event_name == 'schedule' && '自动全家桶 · 北京时间每日 15:00' || format('手动全家桶 · {0}', inputs.target) }}
 
 on:
   schedule:
@@ -106,6 +107,7 @@ jobs:
           # Public firmware only, including HM2004-DU without its private FTTR feed.
           PROFILE: multi-${{ matrix.soc }}
           ADD_FTTR: 'false'
+          ADD_MT76_WED: 'false'
           USE_ONU: ${{ github.event_name == 'schedule' || inputs.use_onu }}
         run: |
           set -euo pipefail

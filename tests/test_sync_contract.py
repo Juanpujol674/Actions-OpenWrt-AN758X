@@ -38,5 +38,26 @@ class SyncContractTests(unittest.TestCase):
         self.assertIn('scripts/fetch-required-packages.sh',text)
         self.assertIn('ADD_OPENCLASH=false',text)
 
+    def test_daily_build_and_cleanup_contract_survives_sync(self):
+        text=(ROOT/'.github/workflows/firmware-multiprofile.yml').read_text(encoding='utf-8')
+        self.assertIn("cron: '0 7 * * *'",text)
+        self.assertIn('python3 scripts/cleanup_daily_firmware.py --apply',text)
+        self.assertIn("github.event_name == 'schedule' || inputs.target == 'both'",text)
+        self.assertIn("github.event_name == 'schedule' || inputs.use_onu",text)
+        self.assertIn("github.event_name == 'schedule' || inputs.publish_release",text)
+        self.assertIn('needs: cleanup',text)
+        self.assertIn("          ADD_MT76_WED: 'false'",text)
+
+    def test_experimental_wed_is_opt_in_for_public_firmware(self):
+        text=(ROOT/'diy-part1.sh').read_text(encoding='utf-8')
+        self.assertIn('WED_ON="${ADD_MT76_WED:-false}"',text)
+        text=(ROOT/'.github/workflows/build-ponwrt.yml').read_text(encoding='utf-8')
+        self.assertIn("ADD_MT76_WED: ${{ inputs.wifi_wed == 'true' && 'true' || 'false' }}",text)
+        for name in ('an7581.config','fiberhome_hg5585f-ct.config',
+                     'fiberhome_hg5585f-cu.config','h3c_hm2004-du.config','znxt_zn515xg-d.config'):
+            cfg=parser.parse(ROOT/'configs'/name)
+            self.assertEqual(cfg['CONFIG_PACKAGE_airoha-en7581-npu-firmware'],'y')
+            self.assertNotEqual(cfg.get('CONFIG_PACKAGE_airoha-en7581-mt7916-npu-firmware'),'y')
+
 if __name__=='__main__':
     unittest.main()
