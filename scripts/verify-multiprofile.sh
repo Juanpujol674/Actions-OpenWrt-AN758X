@@ -7,7 +7,7 @@ mapfile -t profiles <<< "$profiles_text"
 grep -Fxq 'CONFIG_TARGET_MULTI_PROFILE=y' .config || { echo 'Multi-profile not enabled after make defconfig' >&2; exit 1; }
 grep -Fxq 'CONFIG_TARGET_PER_DEVICE_ROOTFS=y' .config || { echo 'Per-device rootfs not enabled; hardware-specific packages may leak across devices' >&2; exit 1; }
 grep -Fxq "CONFIG_TARGET_airoha_${soc}=y" .config || { echo 'Wrong subtarget' >&2; exit 1; }
-for pkg in xxeasymesh luci-app-xxeasymesh; do
+for pkg in xxeasymesh luci-app-xxeasymesh luci-app-lumen; do
   grep -Fxq "CONFIG_PACKAGE_${pkg}=y" .config || { echo "Missing after defconfig: $pkg" >&2; exit 1; }
 done
 for profile in "${profiles[@]}"; do

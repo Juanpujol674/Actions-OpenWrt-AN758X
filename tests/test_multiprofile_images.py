@@ -74,10 +74,10 @@ class MultiprofileImages(unittest.TestCase):
             self.assertNotIn(private, extras.replace('"', '').split())
             self.assertNotIn('CONFIG_PACKAGE_' + private, cfg)
 
-    def test_mesh_in_both_subtargets(self):
+    def test_mesh_and_lumen_in_both_subtargets(self):
         for soc in ('an7581', 'an7583'):
             cfg = self.generate(soc)
-            for pkg in ('xxeasymesh', 'luci-app-xxeasymesh'):
+            for pkg in ('xxeasymesh', 'luci-app-xxeasymesh', 'luci-app-lumen'):
                 self.assertEqual(cfg['CONFIG_PACKAGE_' + pkg], 'y')
 
     def test_current_upstream_fttr_names_do_not_reach_public_images(self):
