@@ -15,7 +15,7 @@ class SyncContractTests(unittest.TestCase):
         for path in (ROOT/'configs').glob('*.config'):
             with self.subTest(profile=path.name):
                 cfg=parser.parse(path)
-                for pkg in ('luci-app-openclash','luci-app-nikki','luci-app-momo',
+                for pkg in ('luci-app-openclash','luci-app-nikki','luci-app-momo','luci-app-lumen',
                             'luci-app-onu','airoha-pond','airoha-ponctl',
                             'kmod-usb-net','kmod-usb-net-rndis','kmod-usb-net-cdc-ether',
                             'kmod-usb-net-cdc-ncm','kmod-usb-net-huawei-cdc-ncm','kmod-usb-wdm'):

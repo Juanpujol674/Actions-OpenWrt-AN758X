@@ -61,6 +61,11 @@ fi
   du -h bin/targets/airoha/*/* 2>/dev/null || true
 } > .ci-logs/image-environment.txt
 
+if grep -Fq 'package/network/config/firewall4 failed to build' "$log"; then
+  timeout 600 make -j1 V=sc package/network/config/firewall4/compile \
+    > .ci-logs/firewall4-verbose.log 2>&1 || true
+  tail -n 100 .ci-logs/firewall4-verbose.log
+fi
 if grep -Eq 'package/feeds/packages/yq failed to build' "$log"; then
   echo '::group::Reproduce yq failure with make -j1 V=sc (max 10 minutes)'
   # May succeed if the initial failure was a race. Preserve original failure.

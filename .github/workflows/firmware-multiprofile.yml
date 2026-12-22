@@ -125,10 +125,7 @@ jobs:
           ./scripts/feeds install -a
           if [ "$USE_ONU" = true ]; then
             test -f feeds/pon_userspace/luci-app-onu/Makefile
-            test -f feeds/pon_userspace/patches/firewall4/010-fw4-zone-device-flowtable.patch
-            mkdir -p package/network/config/firewall4/patches
-            cp feeds/pon_userspace/patches/firewall4/010-fw4-zone-device-flowtable.patch \
-              package/network/config/firewall4/patches/999-onu-zone-device-flowtable.patch
+            bash "$GITHUB_WORKSPACE/scripts/prepare-onu-firewall4.sh"
           fi
           bash "$GITHUB_WORKSPACE/diy-part1.sh"
 

@@ -18,6 +18,10 @@ install_pkg() {
   rm -rf "package/custom/$name"
   cp -a "$src" "package/custom/$name"
 }
+# Lumen v1.2.1-r9 ships the LuCI interface and lumend in one package.
+fetch https://github.com/xxosdev/luci-app-lumen.git e03c01979315e2a471328f6f27e0049990c19342 "$tmp/lumen"
+rm -rf "$tmp/lumen/.git"
+install_pkg "$tmp/lumen" luci-app-lumen
 fetch https://github.com/vernesong/OpenClash.git e553e82e01c697aefbe1555261a503f425e00ccd "$tmp/openclash"
 install_pkg "$tmp/openclash/luci-app-openclash" luci-app-openclash
 fetch https://github.com/nikkinikki-org/OpenWrt-nikki.git 78e1a751d55ed0762811f054ee699049473da7b8 "$tmp/nikki"
