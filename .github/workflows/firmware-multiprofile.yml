@@ -170,6 +170,35 @@ jobs:
           # Go module sources live below dl/go-mod-cache; never recurse into them.
           find dl -maxdepth 1 -type f -size -1024c -print -delete
 
+      - name: Prepare and verify Rust for AN758x packages
+        shell: bash
+        working-directory: openwrt
+        run: |
+          set -euo pipefail
+          # Old feeds build rust/host themselves. Respect native tools/rust too.
+          if [[ ! -f include/rust-package.mk ]] || grep -qx 'CONFIG_USE_RUST_TOOLCHAIN=y' .config; then
+            exit 0
+          fi
+          # On a cold build the target directory may not exist yet. The link
+          # helper only visits existing staging_dir/target-* directories.
+          stage=$(make -s --no-print-directory val.STAGING_DIR)
+          [[ "$stage" == "$PWD"/staging_dir/target-* ]] || {
+            echo "::error::Unexpected STAGING_DIR value: $stage"
+            exit 1
+          }
+          mkdir -p "$stage/host/bin"
+          triple=$(make -s --no-print-directory val.REAL_GNU_TARGET_NAME)
+          triple=${triple/openwrt/unknown}
+          [[ "$triple" == aarch64-unknown-linux-* ]] || {
+            echo "::error::Unexpected AN758x Rust target: $triple"
+            exit 1
+          }
+          rustup target add "$triple"
+          bash "$GITHUB_WORKSPACE/scripts/ensure-rust-links.sh" "$PWD"
+          "$stage/host/bin/cargo" --version
+          echo 'pub fn probe() {}' | "$stage/host/bin/rustc" --target "$triple" \
+            --crate-type lib --emit metadata -o "$RUNNER_TEMP/pon-probe.rmeta" -
+
       - name: Build all selected devices in ONE make
         shell: bash
         working-directory: openwrt
