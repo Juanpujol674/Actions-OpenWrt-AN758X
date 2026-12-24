@@ -61,6 +61,13 @@ fi
   du -h bin/targets/airoha/*/* 2>/dev/null || true
 } > .ci-logs/image-environment.txt
 
+for pkg in airoha-ponctl airoha-pon-daemons; do
+  if grep -Fq "package/feeds/pon_userspace/$pkg failed to build" "$log"; then
+    timeout 600 make -j1 V=sc "package/feeds/pon_userspace/$pkg/compile" \
+      > ".ci-logs/$pkg-verbose.log" 2>&1 || true
+    tail -n 100 ".ci-logs/$pkg-verbose.log"
+  fi
+done
 if grep -Fq 'package/network/config/firewall4 failed to build' "$log"; then
   timeout 600 make -j1 V=sc package/network/config/firewall4/compile \
     > .ci-logs/firewall4-verbose.log 2>&1 || true
