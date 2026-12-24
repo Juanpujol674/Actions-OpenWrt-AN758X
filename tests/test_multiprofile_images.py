@@ -77,8 +77,13 @@ class MultiprofileImages(unittest.TestCase):
     def test_mesh_and_lumen_in_both_subtargets(self):
         for soc in ('an7581', 'an7583'):
             cfg = self.generate(soc)
-            for pkg in ('xxeasymesh', 'luci-app-xxeasymesh', 'luci-app-lumen'):
+            for pkg in ('zmeshd-ir', 'zmeshd', 'zmesh-ctl', 'luci-app-zmesh', 'luci-app-lumen'):
                 self.assertEqual(cfg['CONFIG_PACKAGE_' + pkg], 'y')
+
+            for flag in ('CONFIG_ZMESH_BUILD_FULL', 'CONFIG_ZMESH_ENABLE_DLOPEN'):
+                self.assertEqual(cfg[flag], 'y')
+            for pkg in ('xxeasymesh', 'luci-app-xxeasymesh'):
+                self.assertNotIn(cfg.get('CONFIG_PACKAGE_' + pkg), ('m', 'y'))
 
     def test_current_upstream_fttr_names_do_not_reach_public_images(self):
         # Regression: APK failed on world[openwrt-fttr] after defconfig

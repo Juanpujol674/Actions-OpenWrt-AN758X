@@ -2,7 +2,7 @@
 
 > 当前 **PonWrt Multi-profile** 的 16 个升级镜像、USB-SFP 变体与分区区别见 [多机型 USB-SFP 清单](docs/MULTIPROFILE-USB-SFP.zh-CN.md)。
 
-> 每日全家桶使用 firmware-multiprofile.yml。上游新增的 Build-PonWrt-all.yml 可手动按机型分别编译。XxEasyMesh 和 LuCI 管理页默认集成，服务开机自启。管理端口为 17890，Nikki 保留 7890。保留配置升级时请检查旧端口设置。
+> 每日全家桶使用 firmware-multiprofile.yml。上游新增的 Build-PonWrt-all.yml 可手动按机型分别编译。全机型默认集成 ZMesh 和 luci-app-zmesh，关闭 XxEasyMesh。
 
 # PonWrt CI — Airoha AN758x PON 云编译
 
