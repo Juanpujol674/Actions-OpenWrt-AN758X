@@ -2,6 +2,8 @@ name: Check multi-profile image selection
 on:
   pull_request:
     paths:
+      - '.github/workflows/build-ponwrt.yml'
+      - '.github/workflows/Build-PonWrt-all.yml'
       - 'scripts/**'
       - 'configs/**'
       - 'tests/**'
@@ -18,4 +20,9 @@ jobs:
       - name: Check profile selection and staged image completeness
         run: python3 -m unittest discover -s tests -v
       - name: Check verification script syntax
-        run: bash -n scripts/verify-multiprofile.sh
+        run: |
+          for file in scripts/{verify-multiprofile,prepare-ponwrt-feeds,download-ponwrt,verify-ponwrt-rust,defconfig}.sh; do
+            bash -n "$file"
+          done
+      - name: Exercise shared build preparation without downloading firmware
+        run: bash tests/shared-preparation.sh

@@ -114,20 +114,7 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/scripts/." ./scripts/
           mkdir -p files
           cp -a "$GITHUB_WORKSPACE/files/." ./files/
-          # DIY package replacement removes installed feed symlinks.
-          # Install feeds first so package/feeds exists and replacements win.
-          if [ "$USE_ONU" = true ]; then
-            # Same complete userspace feed and firewall4 patch as build-ponwrt.yml.
-            sed -i '/^src-git\(-full\)\? pon_userspace /d' feeds.conf.default
-            echo 'src-git pon_userspace https://github.com/naoki66/OpenWrt_ONU_CONFIG.git^3cb13560459f1d51136dac662baa1f399028b2b4' >> feeds.conf.default
-          fi
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
-          if [ "$USE_ONU" = true ]; then
-            test -f feeds/pon_userspace/luci-app-onu/Makefile
-            bash "$GITHUB_WORKSPACE/scripts/prepare-onu-firewall4.sh"
-          fi
-          bash "$GITHUB_WORKSPACE/diy-part1.sh"
+          bash "$GITHUB_WORKSPACE/scripts/prepare-ponwrt-feeds.sh"
 
       - name: Combine device configs into single subtarget build
         shell: bash
@@ -148,7 +135,7 @@ jobs:
           fi
           # Keep the original P3TERX DIY order: run part2 after .config exists.
           bash "$GITHUB_WORKSPACE/diy-part2.sh"
-          make defconfig
+          bash "$GITHUB_WORKSPACE/scripts/defconfig.sh" "$PWD"
           if [ "$USE_ONU" = true ]; then
             for package in luci-app-onu airoha-pond airoha-ponctl airoha-pon-debug; do
               grep -Fxq "CONFIG_PACKAGE_${package}=y" .config || {
@@ -166,64 +153,12 @@ jobs:
         working-directory: openwrt
         run: |
           set -euo pipefail
-          make -j4 download
-          # Go module sources live below dl/go-mod-cache; never recurse into them.
-          find dl -maxdepth 1 -type f -size -1024c -print -delete
+          bash "$GITHUB_WORKSPACE/scripts/download-ponwrt.sh" 4
 
-      - name: Prepare and verify Rust for AN758x packages
+      - name: Prepare Rust and verify locked ONU dependencies
         shell: bash
         working-directory: openwrt
-        run: |
-          set -euo pipefail
-          # Old feeds build rust/host themselves. Respect native tools/rust too.
-          if [[ ! -f include/rust-package.mk ]] || grep -qx 'CONFIG_USE_RUST_TOOLCHAIN=y' .config; then
-            exit 0
-          fi
-          # On a cold build the target directory may not exist yet. The link
-          # helper only visits existing staging_dir/target-* directories.
-          stage=$(make -s --no-print-directory val.STAGING_DIR)
-          [[ "$stage" == "$PWD"/staging_dir/target-* ]] || {
-            echo "::error::Unexpected STAGING_DIR value: $stage"
-            exit 1
-          }
-          mkdir -p "$stage/host/bin"
-          triple=$(make -s --no-print-directory val.REAL_GNU_TARGET_NAME)
-          triple=${triple/openwrt/unknown}
-          [[ "$triple" == aarch64-unknown-linux-* ]] || {
-            echo "::error::Unexpected AN758x Rust target: $triple"
-            exit 1
-          }
-          rustup target add "$triple"
-          bash "$GITHUB_WORKSPACE/scripts/ensure-rust-links.sh" "$PWD"
-          "$stage/host/bin/cargo" --version
-          echo 'pub fn probe() {}' | "$stage/host/bin/rustc" --target "$triple" \
-            --crate-type lib --emit metadata -o "$RUNNER_TEMP/pon-probe.rmeta" -
-
-      - name: Fetch locked ONU dependencies and verify offline availability
-        shell: bash
-        working-directory: openwrt
-        run: |
-          set -euo pipefail
-          # PonWrt runs cargo install --offline in a separate CARGO_HOME.
-          # These local feed packages ship Cargo.lock without vendored crates.
-          [[ -f include/rust-package.mk ]] || exit 0
-          if ! grep -Eq '^CONFIG_PACKAGE_airoha-(pond|ponctl)=[ym]$' .config; then
-            exit 0
-          fi
-          hostpkg=$(make -s --no-print-directory val.STAGING_DIR_HOSTPKG)
-          [[ "$hostpkg" == "$PWD/staging_dir/hostpkg" ]] || {
-            echo "::error::Unexpected STAGING_DIR_HOSTPKG value: $hostpkg"
-            exit 1
-          }
-          export CARGO_HOME="$hostpkg/cargo" CARGO_NET_RETRY=5
-          for package in airoha-pond airoha-ponctl; do
-            grep -Eq "^CONFIG_PACKAGE_${package}=[ym]$" .config || continue
-            manifest="feeds/pon_userspace/${package/airoha-pond/airoha-pon-daemons}/src/Cargo.toml"
-            echo "Checking $manifest with CARGO_HOME=$CARGO_HOME"
-            test -f "${manifest%/*}/Cargo.lock"
-            cargo fetch --locked --manifest-path "$manifest"
-            cargo fetch --frozen --manifest-path "$manifest"
-          done
+        run: bash "$GITHUB_WORKSPACE/scripts/verify-ponwrt-rust.sh" multi
 
       - name: Build all selected devices in ONE make
         shell: bash

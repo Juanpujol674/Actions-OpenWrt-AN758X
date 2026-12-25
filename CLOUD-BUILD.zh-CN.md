@@ -61,3 +61,14 @@ ONU、OpenClash、Nikki、Momo 固定到本次检查的提交，减少后续上�
 
 已检查两个修改/新增的 Actions 工作流（actionlint）、新增 shell 脚本语法、所有机型必需包配置、矩阵与机型数量、Git 差异空白，以及 firewall4 补丁对基座所用源码的适用性。
 尚未在 GitHub Actions 执行完整交叉编译，未在实机刷写测试。最终是否编译成功，以首次云端运行日志为准；不能把本地静态校验视作完整编译通过。
+
+## 共用编译准备步骤
+
+多机型全家桶、单机编译和上游批量编译均从 OpenWrt 源码根目录调用以下脚本。同步上游后，先核对脚本调用顺序，避免只更新其中一个工作流。
+
+1. `prepare-ponwrt-feeds.sh` 安装 feeds，再运行 DIY 第一阶段。单机使用固定版本的 ONU，全家桶按开关选择，定时全家桶启用 ONU。上游批量入口沿用源码自带的 feed。
+2. 各工作流按原有方式选择设备和配置，执行 DIY 第二阶段后调用 `defconfig.sh` 展开配置，再分别校验必需包与机型。
+3. `download-ponwrt.sh` 最多尝试三次，只清理 dl 顶层的小文件。全家桶使用 4 个下载任务，单机和批量使用 8 个。
+4. `verify-ponwrt-rust.sh` 处理新版 Rust 布局。全家桶用 multi 模式准备目标工具链，单机和批量用 cached 模式复核工具链接。对于选中的 ONU 本地源码包，按锁文件预取依赖，再检查离线可用性。工具链预热仍走原流程。
+
+运行 `python3 -m unittest discover -s tests` 和 `bash tests/shared-preparation.sh` 可离线检查流程。完整镜像仍需在 Actions 实际编译验证。

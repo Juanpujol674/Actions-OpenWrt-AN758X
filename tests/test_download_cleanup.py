@@ -15,8 +15,10 @@ class DownloadCleanupTests(unittest.TestCase):
         find = os.environ.get('GNU_FIND') or shutil.which('find')
         if not find:
             self.skipTest('GNU find is required')
-        for workflow in ('firmware-multiprofile.yml', 'build-ponwrt.yml'):
+        for workflow in ('firmware-multiprofile.yml', 'build-ponwrt.yml', 'Build-PonWrt-all.yml'):
             text = (ROOT / '.github/workflows' / workflow).read_text(encoding='utf8')
+            self.assertIn('scripts/download-ponwrt.sh', text)
+            text += (ROOT / 'scripts/download-ponwrt.sh').read_text(encoding='utf8')
             commands = [line.strip() for line in text.splitlines()
                         if line.strip().startswith('find dl ')]
             self.assertTrue(commands, workflow)

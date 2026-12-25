@@ -26,9 +26,25 @@ class SyncContractTests(unittest.TestCase):
     def test_reusable_workflow_and_pinned_onu_feed_are_preserved(self):
         text=(ROOT/'.github/workflows/build-ponwrt.yml').read_text(encoding='utf-8')
         self.assertIn('  workflow_call:',text)
-        self.assertIn('OpenWrt_ONU_CONFIG.git^3cb13560459f1d51136dac662baa1f399028b2b4',text)
+        self.assertIn("USE_ONU: 'true'",text)
+        feeds=(ROOT/'scripts/prepare-ponwrt-feeds.sh').read_text(encoding='utf-8')
+        self.assertIn('OpenWrt_ONU_CONFIG.git^3cb13560459f1d51136dac662baa1f399028b2b4',feeds)
         self.assertIn('scripts/check-required-packages.sh',text)
         self.assertIn("PREBUILT_HOST: ${{ inputs.prebuilt_host == 'true' && 'true' || 'false' }}",text)
+
+    def test_build_workflows_share_preparation_in_order(self):
+        for name in ('firmware-multiprofile.yml', 'build-ponwrt.yml', 'Build-PonWrt-all.yml'):
+            with self.subTest(workflow=name):
+                text=(ROOT/'.github/workflows'/name).read_text(encoding='utf8')
+                steps=['scripts/'+x+'.sh' for x in ('prepare-ponwrt-feeds', 'defconfig',
+                                                   'download-ponwrt', 'verify-ponwrt-rust')]
+                for step in steps:
+                    self.assertEqual(text.count(step), 1, step)
+                positions=[text.index(step) for step in steps]
+                self.assertEqual(positions, sorted(positions))
+                self.assertNotIn('./scripts/feeds update -a', text)
+                if name == 'Build-PonWrt-all.yml':
+                    self.assertIn("USE_ONU: 'false'", text)
 
     def test_no_new_scheduled_build_and_no_duplicate_openclash_fetch(self):
         for name in ('warm-cache.yml','cache-clean.yml'):

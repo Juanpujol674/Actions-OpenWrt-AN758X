@@ -708,24 +708,12 @@ jobs:
             ponwrt-dl-v2-${{ env.SOURCE_SLUG }}-${{ inputs.branch || 'master' }}-
             ponwrt-dl-v2-${{ env.SOURCE }}-${{ inputs.branch || 'master' }}-
 
-      - name: Update & install feeds
+      - name: Prepare feeds and DIY plugins
+        env:
+          USE_ONU: 'true'
         run: |
           cd "$BUILD_ROOT/openwrt"
-          if [ -n "${FEEDS_CONF}" ] && [ -e "$GITHUB_WORKSPACE/${FEEDS_CONF}" ]; then
-            cp "$GITHUB_WORKSPACE/${FEEDS_CONF}" feeds.conf.default
-          fi
-          # Fork: keep ONU frontend and backend on the same pinned feed.
-          sed -i '/^src-git\(-full\)\? pon_userspace /d' feeds.conf.default
-          echo 'src-git pon_userspace https://github.com/naoki66/OpenWrt_ONU_CONFIG.git^3cb13560459f1d51136dac662baa1f399028b2b4' >> feeds.conf.default
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
-          bash "$GITHUB_WORKSPACE/scripts/prepare-onu-firewall4.sh"
-
-      - name: Pull optional plugins (diy-part1.sh)
-        run: |
-          cd "$BUILD_ROOT/openwrt"
-          chmod +x "$GITHUB_WORKSPACE/$DIY_P1_SH"
-          "$GITHUB_WORKSPACE/$DIY_P1_SH"
+          bash "$GITHUB_WORKSPACE/scripts/prepare-ponwrt-feeds.sh"
 
       # 摘掉 cargo 的 --frozen/--offline：dl/cargo 缓存只增不减，
       # 上游加新依赖时缓存里没有，不留联网补救会直接编挂。--locked 保留。
@@ -1397,26 +1385,7 @@ jobs:
         run: |
           cd "$BUILD_ROOT/openwrt"
 
-          # 三次都失败必须退出：以前默默继续，下载不全拖到编译期报不相干的错
-          OK=0
-          for i in 1 2 3; do
-            echo "===== 第 $i 次尝试: make download ====="
-            if make download -j8; then OK=1; break; fi
-            echo "::warning::第 $i 次 make download 失败，5 秒后重试"
-            sleep 5
-          done
-
-          # 清理下载失败残留的小文件
-          find dl -maxdepth 1 -type f -size -1024c -print -delete
-          echo "dl 目录共 $(ls -1 dl 2>/dev/null | wc -l) 个文件"
-
-          if [ "$OK" -ne 1 ]; then
-            echo "::error::make download 连试 3 次仍失败 —— 先修下载，别往下编"
-            echo "::error::继续编译只会在几十分钟后给出更难懂的错（cargo 缺 crate / 解压失败等）"
-            echo "::error::排查：在上面 make download 输出里搜 'ERROR:' 或 'failed to download'"
-            exit 1
-          fi
-          echo "dl 目录共 $(ls -1 dl 2>/dev/null | wc -l) 个文件"
+          bash "$GITHUB_WORKSPACE/scripts/download-ponwrt.sh" 8
 
       # 存 dl 缓存必须放在编译之前：350 分钟到点被 cancel，后面 always() 也来不及。
       # ⚠ 只在 make download 真成功时存，否则残缺 dl 会占掉本周的 key。
@@ -1439,19 +1408,7 @@ jobs:
         run: |
           cd "$BUILD_ROOT/openwrt"
 
-          # 编译前硬复核（新 Rust 布局）：include/rust-values.mk 的 CARGO 可能指向
-          # staging_dir/host/bin 或 staging_dir/target-*/host/bin；缓存命中时
-          # tools/install 被跳过、prepare-rust.sh 又可能软失败，任一入口不可执行
-          # 都会让 airoha-ponctl 在 35 分钟后以 Error 127 收场。这里 2 秒补齐/报错。
-          S="$GITHUB_WORKSPACE/scripts/ensure-rust-links.sh"
-          if [ -f include/rust-package.mk ] && [ -f "$S" ]; then
-            mkdir -p "$GITHUB_WORKSPACE/build-logs"
-            dos2unix "$S" 2>/dev/null || true
-            bash "$S" "$BUILD_ROOT/openwrt" || {
-              echo "::error::Rust 入口复核未通过，提前终止（避免编到 airoha-ponctl 才报 Error 127）"
-              exit 1
-            }
-          fi
+          bash "$GITHUB_WORKSPACE/scripts/verify-ponwrt-rust.sh" cached
           # 可用内存(MiB) / 2GiB 每 job，下限 1、上限 nproc
           JOBS=$(awk -v p="$(nproc)" '/^MemAvailable:/{m=int($2/2097152)+1} END{print m<p?m:p}' /proc/meminfo)
           JOBS=$(( JOBS < 1 ? 1 : JOBS ))
