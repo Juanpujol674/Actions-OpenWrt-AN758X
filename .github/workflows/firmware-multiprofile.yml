@@ -199,6 +199,32 @@ jobs:
           echo 'pub fn probe() {}' | "$stage/host/bin/rustc" --target "$triple" \
             --crate-type lib --emit metadata -o "$RUNNER_TEMP/pon-probe.rmeta" -
 
+      - name: Fetch locked ONU dependencies and verify offline availability
+        shell: bash
+        working-directory: openwrt
+        run: |
+          set -euo pipefail
+          # PonWrt runs cargo install --offline in a separate CARGO_HOME.
+          # These local feed packages ship Cargo.lock without vendored crates.
+          [[ -f include/rust-package.mk ]] || exit 0
+          if ! grep -Eq '^CONFIG_PACKAGE_airoha-(pond|ponctl)=[ym]$' .config; then
+            exit 0
+          fi
+          hostpkg=$(make -s --no-print-directory val.STAGING_DIR_HOSTPKG)
+          [[ "$hostpkg" == "$PWD/staging_dir/hostpkg" ]] || {
+            echo "::error::Unexpected STAGING_DIR_HOSTPKG value: $hostpkg"
+            exit 1
+          }
+          export CARGO_HOME="$hostpkg/cargo" CARGO_NET_RETRY=5
+          for package in airoha-pond airoha-ponctl; do
+            grep -Eq "^CONFIG_PACKAGE_${package}=[ym]$" .config || continue
+            manifest="feeds/pon_userspace/${package/airoha-pond/airoha-pon-daemons}/src/Cargo.toml"
+            echo "Checking $manifest with CARGO_HOME=$CARGO_HOME"
+            test -f "${manifest%/*}/Cargo.lock"
+            cargo fetch --locked --manifest-path "$manifest"
+            cargo fetch --frozen --manifest-path "$manifest"
+          done
+
       - name: Build all selected devices in ONE make
         shell: bash
         working-directory: openwrt
