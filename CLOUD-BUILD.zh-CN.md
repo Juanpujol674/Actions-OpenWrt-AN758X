@@ -21,12 +21,13 @@ Windows 文件管理器请显示隐藏项目，否则容易漏掉 `.github` 和 
 ## 每个机型默认组件
 
 - 华为 5G USB 网卡：kmod-usb-net、kmod-usb-net-rndis、kmod-usb-net-cdc-ether、kmod-usb-net-cdc-ncm、kmod-usb-net-huawei-cdc-ncm、kmod-usb-wdm。
-- luci-app-openclash、luci-app-nikki、luci-app-momo。
+- Nikki 和内置 Zashboard 面板，保留 [Lumen](https://github.com/xxosdev/luci-app-lumen)。
+- 定时重启 luci-app-autoreboot 来自 ImmortalWrt LuCI feed。[VIKINGYFY/packages](https://github.com/VIKINGYFY/packages) 提供 luci-app-gecoosac、gecoosac 和 luci-app-wolultra。
+- [luci-app-natmapt](https://github.com/muink/luci-app-natmapt) 配合 [natmapt](https://github.com/muink/openwrt-natmapt) 使用。
+- [xxxpush/xxmesh](https://github.com/xxxpush/xxmesh) 提供 ZMesh 主控和管理界面。[xxxpush/xxmesh-agent](https://github.com/xxxpush/xxmesh-agent) 提供 zmesh-agent，按上游默认开机启动，本机作为主控时自动退让。
 - luci-app-onu 及 airoha-pond、airoha-ponctl、airoha-pon-debug，ONU 简体中文翻译。
 
-配置已经写入全部 14 个 config 文件（12 个机型、2 个 SoC 通用配置）。defconfig 后逐项检查必需组件，缺失直接报错，避免交付缺组件固件。
-三个代理界面都安装；使用时只启用其中一个，配置订阅/节点后再启动，避免同时接管 DNS 和透明代理规则。
-OpenClash 的 LuCI 包不等于已预置运行核心，首次使用需在插件内下载核心、配置订阅；Nikki 自带的 mihomo-meta 在云端编译，Momo 的 sing-box 使用 packages feed。
+所有配置均启用上述插件。defconfig 后检查必需组件，同时检查 Momo、OpenClash、IGMP Proxy 及其界面未被重新选入。保留 rtp2httpd。
 USB 驱动只提供网卡识别能力，实际联网还需要对应 USB 模式与 WAN/DHCP 配置，不包含 SIM/APN 自动配置。
 
 ## ONU 集成方式
@@ -51,7 +52,7 @@ build-all.yml 已保留注释的 schedule 示例，当前不会定时编译固�
 
 ## 更新和维护
 
-ONU、OpenClash、Nikki、Momo 固定到本次检查的提交，减少后续上游变化带来的不确定性；OpenWrt 基座与其他 feeds 仍跟随选定分支。
+ONU、Nikki、Lumen、XXMesh 主控和受控端、GecoosAC、WOL Ultra 及 NATMapT 固定到指定提交，减少后续上游变化带来的不确定性；OpenWrt 基座与其他 feeds 仍跟随选定分支。
 升级 ONU 时修改 build-ponwrt.yml 的 pon_userspace URL 后面的提交号，同时检查 firewall4 补丁兼容性。
 升级三个代理包时修改 scripts/fetch-required-packages.sh 中对应提交号。
 新增机型时新增 configs/<profile>.config，并在 build-all.yml 的 matrix.profile 添加同名 profile；沿用现有配置中的 Required bundle 段。

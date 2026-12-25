@@ -2,7 +2,7 @@
 
 > 当前 **PonWrt Multi-profile** 的 16 个升级镜像、USB-SFP 变体与分区区别见 [多机型 USB-SFP 清单](docs/MULTIPROFILE-USB-SFP.zh-CN.md)。
 
-> 每日全家桶使用 firmware-multiprofile.yml。上游新增的 Build-PonWrt-all.yml 可手动按机型分别编译。全机型默认集成 ZMesh 和 luci-app-zmesh，关闭 XxEasyMesh。
+> 每日全家桶使用 firmware-multiprofile.yml。上游新增的 Build-PonWrt-all.yml 可手动按机型分别编译。全机型默认集成 [xxxpush/xxmesh](https://github.com/xxxpush/xxmesh) 和 [xxxpush/xxmesh-agent](https://github.com/xxxpush/xxmesh-agent)，界面名称仍为 ZMesh。XxEasyMesh 保持关闭。
 
 # PonWrt CI — Airoha AN758x PON 云编译
 
@@ -100,10 +100,10 @@ CI 只能证明「编译通过、镜像里固件齐全」，不能证明「加�
 | 开关 | 包 | 备注 |
 |---|---|---|
 | `ADD_AIROHA_NPU` | `luci-app-airoha-npu` | NPU 卸载 / CPU 频率 / Frame Engine / PPE 流表 |
-| `ADD_LUCI_APP` | `luci-app-natmode`、`luci-app-pon-status`、`luci-app-igmpproxy` | NAT 类型三选一、PON 光模块卡片、IGMP Proxy 组播代理 Web 界面 |
+| `ADD_LUCI_APP` | `luci-app-natmode`、`luci-app-pon-status` | NAT 类型三选一、PON 光模块卡片 |
 | `ADD_FLUENT` | `luci-theme-fluent` | 与 `argon` / `bootstrap` 可共存 |
 | `ADD_PASSWALL` | `luci-app-passwall` + `xray-core` / `sing-box` | 新版 passwall 把内核做成按需安装，config 里另开了两个 feeds 现成的 |
-| `ADD_OPENCLASH` | `luci-app-openclash` | ⚠ 拖 Ruby 进构建，首次 +20~40 分钟 |
+| `ADD_ZMESH` | `luci-app-zmesh`、`zmeshd`、`zmesh-ctl`、`zmeshd-ir`、`zmesh-agent` | Mesh 主控和受控端 |
 | `ADD_MOSDNS` | `luci-app-mosdns` | 本体用 feeds 的 `mosdns` |
 | `ADD_SMARTDNS` | `luci-app-smartdns` | 本体用 feeds 的 `smartdns` |
 | `ADD_TAILSCALE` | `luci-app-tailscale` | 本体用 feeds 的 `tailscale` |

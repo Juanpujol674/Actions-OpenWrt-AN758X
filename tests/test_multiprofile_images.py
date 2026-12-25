@@ -65,7 +65,7 @@ class MultiprofileImages(unittest.TestCase):
         for ordinary in ('fiberhome_hg5585f-ct', 'fiberhome_hg5585f-cu', 'nokia_xg-040g-md-ubi'):
             key = 'CONFIG_TARGET_DEVICE_PACKAGES_airoha_an7581_DEVICE_'
             self.assertEqual(cfg[key + ordinary], cfg[key + ordinary + '-usb-sfp'])
-        for required in ('luci-app-openclash', 'luci-app-nikki', 'luci-app-momo',
+        for required in ('luci-app-nikki', 'luci-app-lumen',
                          'kmod-usb-net-huawei-cdc-ncm', 'kmod-usb-wdm'):
             self.assertEqual(cfg['CONFIG_PACKAGE_' + required], 'y')
         self.assertEqual(cfg['CONFIG_TARGET_PER_DEVICE_ROOTFS'], 'y')
@@ -77,12 +77,16 @@ class MultiprofileImages(unittest.TestCase):
     def test_mesh_and_lumen_in_both_subtargets(self):
         for soc in ('an7581', 'an7583'):
             cfg = self.generate(soc)
-            for pkg in ('zmeshd-ir', 'zmeshd', 'zmesh-ctl', 'luci-app-zmesh', 'luci-app-lumen'):
+            for pkg in ('zmeshd-ir', 'zmeshd', 'zmesh-ctl', 'luci-app-zmesh', 'zmesh-agent',
+                        'luci-app-lumen', 'luci-app-nikki', 'luci-app-autoreboot',
+                        'luci-app-gecoosac', 'gecoosac', 'luci-app-natmapt', 'natmapt',
+                        'luci-app-wolultra', 'etherwake'):
                 self.assertEqual(cfg['CONFIG_PACKAGE_' + pkg], 'y')
 
             for flag in ('CONFIG_ZMESH_BUILD_FULL', 'CONFIG_ZMESH_ENABLE_DLOPEN'):
                 self.assertEqual(cfg[flag], 'y')
-            for pkg in ('xxeasymesh', 'luci-app-xxeasymesh'):
+            for pkg in ('xxeasymesh', 'luci-app-xxeasymesh', 'luci-app-openclash',
+                        'momo', 'luci-app-momo', 'igmpproxy', 'luci-app-igmpproxy'):
                 self.assertNotIn(cfg.get('CONFIG_PACKAGE_' + pkg), ('m', 'y'))
 
     def test_current_upstream_fttr_names_do_not_reach_public_images(self):
@@ -94,8 +98,8 @@ class MultiprofileImages(unittest.TestCase):
             for key, value in cfg.items():
                 if key.startswith('CONFIG_TARGET_DEVICE_PACKAGES_'):
                     self.assertNotIn(package, value.strip('"').split())
-        for package in ('luci-app-onu', 'airoha-pond', 'luci-app-openclash',
-                        'luci-app-nikki', 'luci-app-momo'):
+        for package in ('luci-app-onu', 'airoha-pond', 'airoha-ponctl',
+                        'luci-app-nikki', 'luci-app-lumen'):
             self.assertEqual(cfg['CONFIG_PACKAGE_' + package], 'y')
 
     def test_an7583_device_selection_is_unchanged(self):

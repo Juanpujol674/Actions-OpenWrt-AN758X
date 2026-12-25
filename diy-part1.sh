@@ -10,6 +10,8 @@ echo "拉取可选插件 (diy-part1.sh)"
 echo "=========================================="
 PKG_DIR="package/custom"
 mkdir -p "$PKG_DIR"
+: "${ADD_ZMESH:=true}"
+export ADD_ZMESH
 # Required packages are fetched before prepare-tmpinfo.
 bash "$GITHUB_WORKSPACE/scripts/fetch-required-packages.sh" || exit 1
 # 本 CI 仓库根目录（脚本随 checkout 一起下来，workflow 用绝对路径调用）
@@ -28,7 +30,6 @@ ADD_FLUENT=false        # luci-theme-fluent：Fluent 2 风格主题
 ADD_FLUENT_LITE=false  # luci-theme-fluent-lite：轻量版（与 fluent 互斥，二选一）
 ADD_FLUENT_DASH=false  # luci-mod-fluentdashboard：可选状态概览卡片
 ADD_PASSWALL=false      # luci-app-passwall（只用 feeds 的依赖包）
-ADD_OPENCLASH=false     # luci-app-openclash ⚠ 依赖 Ruby/Rust，编译极慢
 ADD_MOSDNS=false        # luci-app-mosdns（本体只用 feeds 的 mosdns）
 ADD_LUCKY=false         # luci-app-lucky（DDNS + socat）
 ADD_TAILSCALE=false     # luci-app-tailscale（本体只用 feeds 的 tailscale）
@@ -43,20 +44,16 @@ ADD_OAF=false           # luci-app-oaf（应用过滤，含内核模块，高风
 ADD_LUCI_APP=true       # qwe-qaq/luci-app 仓库（monorepo）
                         #   ├─ luci-app-natmode     NAT 类型三选一（网络 → NAT 类型）
                         #   ├─ luci-app-pon-status  PON 光模块卡片（概览页「系统」下一格）
-                        #   ├─ luci-app-igmpproxy    IGMP Proxy 组播代理 Web 界面
                         #   ├─ luci-app-ledpanel    面板 LED 控制（系统 → 面板 LED）
                         #   │  ★仅 an4475-g2 的 config =y：灯位是这块板的 PCA9555 脚位
                         #   └─ luci-app-fttr-bootsel 开机选 FTTR 开/关（系统 → fttr状态）
                         #      ★仅 h3c_hm2004-du 的 config =y：改写 U-Boot env 切 FIT 配置
-ADD_XXEASYMESH=false   # XxEasyMesh：已关闭，全系改用 ZMesh（见下方 ADD_ZMESH）
+ADD_XXEASYMESH=false   # XxEasyMesh：已关闭，全系改用 ZMesh（见 ADD_ZMESH）
                         #   源本是本仓库 packages/xxeasymesh 与 packages/luci-app-xxeasymesh
                         #   （不走 git clone：上游只发 tar.gz，没有源码仓）
                         #   ⚠ 与 ZMesh 同为 Mesh 控制面，同时开会争抢 hostapd / UCI wireless；
                         #     12 份 configs/*.config 已把两个包写成 is not set，两处必须一致
 # 以下开关可被环境变量覆盖（: ${VAR:=默认}）；选「不拉仓库」时 workflow 注入 ADD_FTTR=false
-: "${ADD_ZMESH:=true}"      # ZMesh：跨厂商 Mesh 控制端 + 802.11k/v/r 漫游（fxfall/zmesh@main）
-                            #   拉 zmesh/ 与 luci-app-zmesh/ 进 package/custom，可用 ADD_ZMESH=false 关
-                            #   ⚠ 12 份 configs/*.config 已统一 =y；XxEasyMesh 已关为 is not set
 : "${ADD_FTTR:=true}"       # FTTR 全家桶总开关（下面的子开关都受它管）★H3C / AN4475 两平台共用
 : "${ADD_FMCS:=true}"       # h3c-fmcs：Micro-OLT FPGA 内核驱动（kmod-h3c-fmcs）★仅 HM2004-DU
 : "${ADD_FMCS_FW:=true}"    # h3c-fmcs-firmware：FPGA 比特流包 ★仅 HM2004-DU
@@ -91,17 +88,17 @@ clone() {  # clone <url> <dir> [branch]
 }
 # =========================================================
 # qwe-qaq/luci-app —— monorepo，五个 LuCI 插件：
-#   luci-app-natmode / luci-app-pon-status / luci-app-igmpproxy /
+#   luci-app-natmode / luci-app-pon-status /
 #   luci-app-ledpanel / luci-app-fttr-bootsel
 # =========================================================
 if [ "$ADD_LUCI_APP" = "true" ]; then
   LUCI_APP_URL="https://github.com/qwe-qaq/luci-app"
   LUCI_APP_TMP="$(mktemp -d)/luci-app"
   if ! clone "$LUCI_APP_URL" "$LUCI_APP_TMP" main; then
-    echo "::error::qwe-qaq/luci-app 拉取失败，natmode / pon-status / igmpproxy / ledpanel / fttr-bootsel 会被 defconfig 剔除"
+    echo "::error::qwe-qaq/luci-app 拉取失败，natmode / pon-status / ledpanel / fttr-bootsel 会被 defconfig 剔除"
     exit 1
   fi
-  for p in luci-app-natmode luci-app-pon-status luci-app-igmpproxy luci-app-ledpanel luci-app-fttr-bootsel; do
+  for p in luci-app-natmode luci-app-pon-status luci-app-ledpanel luci-app-fttr-bootsel; do
     if [ ! -f "$LUCI_APP_TMP/$p/Makefile" ]; then
       echo "::error::$LUCI_APP_TMP/$p/Makefile 不存在，包无法被索引"
       exit 1
@@ -149,42 +146,6 @@ if [ "$ADD_XXEASYMESH" = "true" ]; then
     exit 1
   fi
   echo "   xxeasymeshd: $(du -h "$PKG_DIR/xxeasymesh/src/xxeasymeshd" | cut -f1)"
-fi
-
-# =========================================================
-# ZMesh —— 跨厂商 Wi-Fi Mesh 控制端与 802.11k/v/r 无缝漫游引擎
-#   源 https://github.com/fxfall/zmesh（分支 main），GPL-2.0-only
-#   zmesh/          : 一份 Makefile 生成 zmeshd-ir / zmeshd / zmesh-ctl / 7 个 zmesh-mod-* 共 10 个包
-#   luci-app-zmesh/ : LuCI 界面（include feeds/luci/luci.mk，目录名即包名，不能改名）
-# ⚠ 拷进去的是源码树形态，不是独立 IPK/APK：上游仓库自带的
-#   .github/workflows 只产出独立包，不参与本 CI 的固件组装。
-# ⚠ 依赖已由 configs 备齐：ip-bridge / luci-base / rpcd-mod-ucode 12 份全 =y；
-#   有无线机型另有 wpad-openssl + hostapd-common（zmeshd_local_hapd 直连 /var/run/hostapd），
-#   无无线机型（第 15 段关了 wpad/hostapd）本机自管不适用，主控与零注入纳管照常。
-# =========================================================
-if [ "$ADD_ZMESH" = "true" ]; then
-  ZMESH_TMP="$(mktemp -d)/zmesh"
-  if ! clone "https://github.com/fxfall/zmesh" "$ZMESH_TMP" main; then
-    echo "::error::fxfall/zmesh 拉取失败，zmeshd / luci-app-zmesh 会被 defconfig 剔除"
-    exit 1
-  fi
-  for p in zmesh luci-app-zmesh; do
-    if [ ! -f "$ZMESH_TMP/$p/Makefile" ]; then
-      echo "::error::$ZMESH_TMP/$p/Makefile 不存在，包无法被索引"
-      exit 1
-    fi
-    rm -rf "$PKG_DIR/$p"
-    cp -a "$ZMESH_TMP/$p" "$PKG_DIR/$p"
-    echo "✅ 已拷贝: $p  (版本 $(grep -m1 '^PKG_VERSION' "$PKG_DIR/$p/Makefile" 2>/dev/null | sed 's/PKG_VERSION:=//'))"
-  done
-  # luci.mk / scan.mk 靠 "# call BuildPackage" 文本标记决定 Makefile 是否进 FILELIST，
-  # 缺了就不 DUMP、不进 tmp/.packageinfo（与 luci-app-fttr 的兜底同理）。
-  ZMESH_MK="$PKG_DIR/luci-app-zmesh/Makefile"
-  if ! grep -qE 'call[[:space:]]+(Build/DefaultTargets|BuildPackage|BuildContainer|BuildCompose|KernelPackage)' "$ZMESH_MK"; then
-    printf '\n# call BuildPackage - OpenWrt buildroot signature\n' >> "$ZMESH_MK"
-    echo "⚠ 已补 BuildPackage 扫描标记"
-  fi
-  rm -rf "$ZMESH_TMP"
 fi
 
 # =========================================================
@@ -422,13 +383,6 @@ if [ "$ADD_PASSWALL" = "true" ]; then
   fi
   rm -rf "$PW_TMP"
 fi
-# --- openclash ---
-if [ "$ADD_OPENCLASH" = "true" ]; then
-  echo "::warning::OpenClash 会触发 Ruby/Rust 编译，耗时极长"
-  clone https://github.com/vernesong/OpenClash "$PKG_DIR/OpenClash" master
-  mv "$PKG_DIR/OpenClash/luci-app-openclash" "$PKG_DIR/luci-app-openclash" 2>/dev/null
-  rm -rf "$PKG_DIR/OpenClash"
-fi
 # --- mosdns ---
 # ⚠ 只拷 luci-app-mosdns：仓库还带 mosdns 本体与 v2ray-geodata，均与 feeds 同名。
 if [ "$ADD_MOSDNS" = "true" ]; then
@@ -535,8 +489,8 @@ if [ "$ADD_AIROHA_NPU" = "true" ] && [ ! -d "$PKG_DIR/luci-app-airoha-npu" ]; th
   echo "::error::luci-app-airoha-npu 未拉到，config 里的 =y 会被 defconfig 剔除"
   exit 1
 fi
-# natmode / pon-status / igmpproxy 来自 qwe-qaq/luci-app（config 里也是 =y）
-for p in luci-app-natmode luci-app-pon-status luci-app-igmpproxy; do
+# natmode / pon-status 来自 qwe-qaq/luci-app（config 里也是 =y）
+for p in luci-app-natmode luci-app-pon-status; do
   if [ "$ADD_LUCI_APP" = "true" ] && [ ! -d "$PKG_DIR/$p" ]; then
     echo "::error::$p 未拉到，config 里的 =y 会被 defconfig 剔除"
     exit 1
@@ -711,7 +665,7 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   REQUIRED=""
   [ "$ADD_AIROHA_NPU" = "true" ] && REQUIRED="$REQUIRED luci-app-airoha-npu"
   if [ "$ADD_LUCI_APP" = "true" ]; then
-    REQUIRED="$REQUIRED luci-app-natmode luci-app-pon-status luci-app-igmpproxy"
+    REQUIRED="$REQUIRED luci-app-natmode luci-app-pon-status"
     # fttr-bootsel 只在 HM2004-DU 的 config 里 =y（切 FIT 配置依赖 pbs05 U-Boot
     # 的 boot_production + 双配置 itb），别的机型不装，故按 PROFILE 收口，
     # 免得它们因这个包没进索引而误报失败。HM2004 上缺了就是没有「系统 → fttr状态」。
@@ -722,7 +676,6 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
 
   # 与 configs/*.config 里 =y 的包一一对应；没进索引的会被 defconfig 静默剔除。
   [ "$ADD_FLUENT"    = "true" ] && REQUIRED="$REQUIRED luci-theme-fluent"
-  [ "$ADD_OPENCLASH" = "true" ] && REQUIRED="$REQUIRED luci-app-openclash"
   [ "$ADD_PASSWALL"  = "true" ] && REQUIRED="$REQUIRED luci-app-passwall"
   [ "$ADD_MOSDNS"    = "true" ] && REQUIRED="$REQUIRED luci-app-mosdns"
   [ "$ADD_LUCKY"     = "true" ] && REQUIRED="$REQUIRED luci-app-lucky"
@@ -735,7 +688,7 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   [ "$ADD_WATCHDOG"  = "true" ] && REQUIRED="$REQUIRED luci-app-watchdog"
   [ "$ADD_TASKPLAN"  = "true" ] && REQUIRED="$REQUIRED luci-app-taskplan"
   [ "$ADD_OAF"       = "true" ] && REQUIRED="$REQUIRED luci-app-oaf"
-  [ "$ADD_ZMESH"     = "true" ] && REQUIRED="$REQUIRED zmeshd-ir zmeshd zmesh-ctl luci-app-zmesh"
+  [ "$ADD_ZMESH"     = "true" ] && REQUIRED="$REQUIRED zmeshd-ir zmeshd zmesh-ctl luci-app-zmesh zmesh-agent"
   true
   if [ "$ADD_FTTR" = "true" ] && { [ "$FTTR_PROFILE" = "h3c_hm2004-du" ] || [ "$FTTR_PROFILE" = "fiberhome_an4475-g2" ]; }; then
     # 两平台共用：luci-app-fttr → openwrt-fttr
