@@ -15,11 +15,15 @@ class SyncContractTests(unittest.TestCase):
         for path in (ROOT/'configs').glob('*.config'):
             with self.subTest(profile=path.name):
                 cfg=parser.parse(path)
-                for pkg in ('luci-app-openclash','luci-app-nikki','luci-app-momo','luci-app-lumen',
+                for pkg in ('luci-app-nikki','luci-app-lumen','zmesh-agent',
+                            'luci-app-autoreboot','luci-app-gecoosac','gecoosac',
+                            'luci-app-natmapt','natmapt','luci-app-wolultra','etherwake',
                             'luci-app-onu','airoha-pond','airoha-ponctl',
                             'kmod-usb-net','kmod-usb-net-rndis','kmod-usb-net-cdc-ether',
                             'kmod-usb-net-cdc-ncm','kmod-usb-net-huawei-cdc-ncm','kmod-usb-wdm'):
                     self.assertEqual(cfg.get('CONFIG_PACKAGE_'+pkg),'y',pkg)
+                for pkg in ('luci-app-openclash','luci-app-momo','momo','igmpproxy','luci-app-igmpproxy'):
+                    self.assertNotIn(cfg.get('CONFIG_PACKAGE_'+pkg), ('y', 'm'), pkg)
                 for pkg in ('luci-app-pon','luci-app-iptv'):
                     self.assertEqual(cfg.get('CONFIG_PACKAGE_'+pkg),'n',pkg)
 
@@ -46,13 +50,18 @@ class SyncContractTests(unittest.TestCase):
                 if name == 'Build-PonWrt-all.yml':
                     self.assertIn("USE_ONU: 'false'", text)
 
-    def test_no_new_scheduled_build_and_no_duplicate_openclash_fetch(self):
+    def test_no_new_scheduled_build_and_expected_feed_sources(self):
         for name in ('warm-cache.yml','cache-clean.yml'):
             text=(ROOT/'.github/workflows'/name).read_text(encoding='utf-8')
             self.assertNotIn('\n  schedule:',text)
         text=(ROOT/'diy-part1.sh').read_text(encoding='utf-8')
         self.assertIn('scripts/fetch-required-packages.sh',text)
-        self.assertIn('ADD_OPENCLASH=false',text)
+        fetch=(ROOT/'scripts/fetch-required-packages.sh').read_text(encoding='utf8')
+        for name in ('vernesong/OpenClash', 'OpenWrt-momo', 'luci-app-igmpproxy', 'fxfall/zmesh'):
+            self.assertNotIn(name, text + fetch)
+        for repo in ('xxxpush/xxmesh', 'xxxpush/xxmesh-agent', 'xxosdev/luci-app-lumen',
+                     'VIKINGYFY/packages', 'muink/openwrt-natmapt', 'muink/luci-app-natmapt'):
+            self.assertEqual(fetch.count('https://github.com/'+repo+'.git '), 1)
 
     def test_daily_build_and_cleanup_contract_survives_sync(self):
         text=(ROOT/'.github/workflows/firmware-multiprofile.yml').read_text(encoding='utf-8')
