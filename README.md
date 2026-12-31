@@ -2,7 +2,7 @@
 
 > 当前 **PonWrt Multi-profile** 的 16 个升级镜像、USB-SFP 变体与分区区别见 [多机型 USB-SFP 清单](docs/MULTIPROFILE-USB-SFP.zh-CN.md)。
 
-> 每日全家桶使用 firmware-multiprofile.yml。上游新增的 Build-PonWrt-all.yml 可手动按机型分别编译。全机型默认集成 [xxxpush/xxmesh](https://github.com/xxxpush/xxmesh) 和 [xxxpush/xxmesh-agent](https://github.com/xxxpush/xxmesh-agent)，界面名称仍为 ZMesh。XxEasyMesh 保持关闭。
+> 每日全家桶使用 firmware-multiprofile.yml。上游新增的 Build-PonWrt-all.yml 可手动按机型分别编译。全机型默认集成 [xxxpush/xxmesh](https://github.com/xxxpush/xxmesh) 和 [xxxpush/xxmesh-agent](https://github.com/xxxpush/xxmesh-agent)，界面名称仍为 ZMesh。已移除旧版 XxEasyMesh 包。
 
 # PonWrt CI — Airoha AN758x PON 云编译
 
@@ -124,65 +124,28 @@ CI 只能证明「编译通过、镜像里固件齐全」，不能证明「加�
 
 `ADD_FTTR` 及其子开关只在 `h3c_hm2004-du` 下生效，其余机型自动跳过。
 
-## 构建缓存（移植自 VIKINGYFY/OpenWRT-CI）
+## 单机型和批量构建缓存（每日全家桶使用独立缓存）
 
-一份缓存 = 三个目录：
+缓存口径参考 [Actions-ZWRT-ZX2791XX](https://github.com/qwe-qaq/Actions-ZWRT-ZX2791XX)，原始思路来自 [VIKINGYFY/OpenWRT-CI](https://github.com/VIKINGYFY/OpenWRT-CI)，由 `scripts/pwrt-cache.sh` 统一实现 `key` / `prefix` / `prepare` / `freeze` / `rollover` / `pack` / `unpack` / `status`。
 
-```
-staging_dir/host*      host 工具 + hostpkg（go / python 在这）
-staging_dir/tool*      交叉编译器
-.ccache                编译对象缓存
-```
+缓存分两条线：
 
-**tools / toolchain 会不会重编，取决于 `staging_dir` 里的 compile 戳，不取决于缓存里
-有没有 `build_dir`。** `make world` 的 `prepare` 依赖
-`staging_dir/host/stamp/.tools_compile_<flags>` 和 `staging_dir/toolchain-*/stamp/.toolchain_compile`，
-这两个戳存在且比源码树新，`tools/compile` 与 `toolchain/compile` 就整段跳过。
+- **构建缓存**：`staging_dir/host*`、`staging_dir/tool*`（`target-*` 不缓存，固件包每轮重编）。
+- **ccache 滚动缓存**：`.ccache` 单独一条，`USE_CCACHE=true`（默认开，上限 `CCACHE_MAXSIZE=2G`）；对象逐轮累计，每轮编译成功存一份新 key，恢复时按前缀取最新一份，旧代由 `rollover` 清理。
+- `dl` 源码包另有一条按周滚动的 `ponwrt-dl-<源站 slug>-<分支>-<YYYYWW>` 缓存，只在 `make download` 成功后、编译前保存。
 
-**但 host 包（golang / rust / python3）是另一回事。** 它们有四个戳，被拆在两处：
-`staging_dir/hostpkg/stamp/.<pkg>_installed` 跟着缓存走，而
-`build_dir/host/<pkg>/.built`、`.configured`、`.prepared_<md5>` 不在缓存路径里。
-依赖链是 `installed ← built ← configured ← prepared`，缺了 built 这一层，make 就认为没编过，
-整条链重做。**这就是 source 模式比 prebuilt 慢 20~40 分钟、多写 13~14 GB 的原因**——
-golang 和 rust 每轮都在从源码自举。
-
-所以 source 模式在编译结束时会把这三个戳单独冻一份到
-`staging_dir/host/.builddir-stamps/`（只冻戳，不冻内容：100 来个包 × 3 个空文件，
-压缩后不到 10 KB），下一轮 `prepare` 原样还原，mtime 保持不变。
-**prebuilt 模式不冻**——那里的 go/rust 是指向 runner 的符号链接，换镜像后可能悬空，
-宁可让同一条链重跑一遍自愈（`rust-prebuilt.mk` 已把 Prepare/Configure/Compile 置空，只花几秒）。
-
-**精确命中 = 这份缓存就是当前这个提交编出来的**，两条通道都算：`actions/cache` 的
-`cache-hit=true`，或 Release 资产名去掉 `.tzst` 后与本次 key 完全相同。只有精确命中时
-`prepare` 才保留这两个戳；前缀回退、或 Release 取到的是旧代，都说明源码已变，脚本会删掉
-它们迫使 make 重编（约 26 分钟，ccache 会加速）。当前提交通常在第一次构建时付这 26 分钟，
-之后同提交重跑都是 0 分钟。
-
-> 冻进去的 `build_dir` 戳不会误跳编译：`.prepared` 的文件名里带着包源码目录的内容 MD5
-> （`PKG_FILES_MD5`），上游一改源码戳名就对不上，make 自然重建。target 侧的戳则完全不在
-> 缓存里，所以固件包每轮照常重编。
-
-| 通道 | 介质 | 特点 |
-|---|---|---|
-| ① 快通道 | `actions/cache` | 秒级，但 **7 天无访问即回收** |
-| ② 备份通道 | Release `cache-backup` 资产 | 慢（~1 GB），**永不过期** |
-
-恢复 ①→②，保存时两条都写（② 失败只 warning）。key 规则：
-
-| | key |
+| 项 | 规则 |
 |---|---|
-| 写入 | `ponwrt-<源站>-<分支>-<SoC>-<prebuilt\|source>-<上游提交号>` |
-| 恢复 | 同上前缀 + `-`（**前缀回退**） |
+| 前缀 | `ponwrt-<源站>-<分支>-<SoC>-<prebuilt\|source>` |
+| 构建缓存 key | 前缀 + 40 位工具链指纹（`tools/`、`toolchain/`、`include/`、`scripts/`、`rules.mk`、`Makefile`、`feeds.conf.default` 的 git 树哈希），与上游提交号解耦：上游只改 `target/`、`package/` 时不换 key，工具链缓存照常精确命中；`restore-keys` 先试 `<key>-early`，再按前缀 `-` 回退 |
+| ccache 滚动 key | `ponwrt-ccache-<源站>-<分支>-<SoC>-<prebuilt\|source>-<run_id>-<attempt>`；恢复按 `ponwrt-ccache-<...>-` 前缀取最新 |
+| 不入 key | 机型、`.config`、diy 脚本（只影响 target 侧） |
 
-前缀不含配置、机型、diy 脚本——改这些不会让缓存失效；上游一提交就换一代，靠 `restore-keys` 回退到最近一代。旧代由 `cache-rollover` job 删掉，保证每个前缀只留一份。
+恢复顺序：`actions/cache` 构建缓存（快、7 天无访问回收）→ ccache 滚动缓存（按前缀取最新一份）→ Release `cache-backup` 资产（`.tzst`，只含 `staging_dir/host*` + `tool*`，超过 2 GiB 跳过）；保存时构建缓存两条通道都写，备份失败只 warning。工具链刚编完会先存一份 `<key>-early`（`save-early`），防止后续 200 分钟编译超时把工具链全丢了；轮换时优先保留不带 `-early` 的正式 key。
 
-**恢复后必须做三件事**（`scripts/pwrt-cache.sh prepare`），少一件就等于白命中：touch 非 target 的 stamp、写 `tmp/.build`、touch 目录本身。
+`prepare` 做四件事：还原 `build_dir` 的 host 戳、刷新非 target 的 stamp、写 `tmp/.build`、`touch` 目录本身。**精确命中**（`cache-hit=true`，命中同指纹的 `<key>-early`，或 Release 资产名去 `.tzst` 等于本次 key）才保留 tools / toolchain 的 compile 戳，前缀回退到旧指纹或旧代会删掉它们触发补编。`source` 模式还会把 `build_dir/host` 的 `.built` / `.configured` / `.prepared*` 只冻戳到 `staging_dir/host/.builddir-stamps/`（压缩后不到 10 KB），避免 golang / rust 每轮自举（实测 20~40 分钟、13~14 GB）；`prebuilt` 模式不冻，那里是指向 runner 的符号链接，重跑一遍更安全。
 
-**dl 缓存**（源码包，2~5 GB）单独一条，key 按周滚动 `ponwrt-dl-<源站 slug>-<分支>-<YYYYWW>`（`pbs05/ponwrt` → `pbs05-ponwrt`，与工具链 key 同一套规则）。保存在 `make download` 之后、编译之前——350 分钟一到 job 直接 cancel，放最后用 `always()` 也来不及跑。
-
-**两种 host 模式不共用缓存**：`HOST_MODE` 进前缀。prebuilt 在 `staging_dir` 里留的是指向 runner 的符号链接，source 留的是真二进制，混用会让 make 误判「已安装」并在编译期报一个完全对不上的错。**warm-cache 必须和主流程选同一个模式**，否则预热白跑。
-
-**rust 包的离线限制**：`openwrt-fttr` 的 Makefile 用 `cargo install --locked --frozen`，`--frozen` 禁止联网、只认 `dl/cargo` 里已有的 crate。`scripts/patch-cargo-offline.sh` 把 `--frozen` / `--offline` 摘掉，`--locked` 保留（版本仍锁死）。
+`HOST_MODE` 进前缀，`prebuilt` 与 `source` 不共用缓存。批量构建里 ccache 滚动缓存只由该 SoC 首个 job（`soc_first`）保存，避免多个 job 抢同一个 key。`.ccache` 不进 Release 备份（逐轮累计可达 1~2 GB，单独走滚动缓存）。旧代由主流程 / 预热末尾的 `cache-rollover` job 删除，`cache-clean.yml` 与 `cache-keepalive.yml` 负责日常清理和保活；`scripts/cache-roll.jq` 按「剥 `-early` → 剥 40 位工具链指纹 → 剥 6 位周号 / 剥 ccache 尾部 `-<run_id>-<attempt>`」分组，每组只留最新一份。
 
 ## 客制化
 
